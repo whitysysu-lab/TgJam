@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>SoundCloud Jam</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <!-- Экран разблокировки аудио (обязательно для мобильных WebView) -->
+  <div id="join-overlay" class="join-overlay">
+    <div class="join-card">
+      <div class="brand-mark">
+        <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+          <rect width="48" height="48" rx="14" fill="url(#jgrad)"/>
+          <defs>
+            <linearGradient id="jgrad" x1="0" y1="0" x2="48" y2="48">
+              <stop offset="0%" stop-color="#ff6b2b"/>
+              <stop offset="100%" stop-color="#ff3b5c"/>
+            </linearGradient>
+          </defs>
+          <g stroke="#fff" stroke-width="3.2" stroke-linecap="round">
+            <line x1="14" y1="21" x2="14" y2="27"/>
+            <line x1="20" y1="16" x2="20" y2="32"/>
+            <line x1="26" y1="13" x2="26" y2="35"/>
+            <line x1="32" y1="18" x2="32" y2="30"/>
+          </g>
+        </svg>
+      </div>
+      <h1>SoundCloud Джем</h1>
+      <p id="join-room-label" class="muted">Подключение к комнате...</p>
+      <button id="btn-join" class="btn-primary">Присоединиться к прослушиванию</button>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- Верхняя панель -->
+    <header class="topbar">
+      <div class="room-meta">
+        <span class="status-dot" id="conn-dot"></span>
+        <div>
+          <div class="room-title">Комната <span id="room-code">—</span></div>
+          <div class="room-sub" id="participants-count">0 участников</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button id="btn-host-lock" class="icon-btn" title="Управление только у хоста" hidden>
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="11" rx="2"/>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+          </svg>
+        </button>
+        <button id="btn-share" class="icon-btn" title="Пригласить друзей">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="18" cy="5" r="3"/>
+            <circle cx="6" cy="12" r="3"/>
+            <circle cx="18" cy="19" r="3"/>
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/>
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Список аватарок участников -->
+    <section class="participants-strip" id="participants-list"></section>
+
+    <!-- Основной контент вкладок -->
+    <main class="content">
+      <!-- Вкладка: Плеер -->
+      <section id="tab-player" class="tab-panel active">
+        <div class="artwork-wrap">
+          <img id="track-artwork" src="/static/assets/cover-placeholder.svg" alt="Cover" />
+          <span id="preview-badge" class="badge-preview" hidden>Go+ Превью 30с</span>
+        </div>
+
+        <div class="track-header">
+          <div class="track-info">
+            <h2 id="track-title">Очередь пуста</h2>
+            <p id="track-artist">Найдите трек во вкладке «Поиск»</p>
+            <span id="track-added-by" class="added-by"></span>
+          </div>
+          <button id="btn-favorite" class="icon-btn fav-btn" title="В избранное" disabled>
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="progress-block">
+          <input id="seek-bar" type="range" min="0" max="100" value="0" step="0.5" disabled />
+          <div class="time-row">
+            <span id="time-current">0:00</span>
+            <span id="sync-status" class="sync-pill">Синхронизировано</span>
+            <span id="time-total">0:00</span>
+          </div>
+        </div>
+
+        <div class="controls">
+          <button id="btn-resync" class="ctrl-btn" title="Синхронизировать">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+          </button>
+
+          <button id="btn-play-pause" class="ctrl-btn ctrl-main" title="Воспроизвести / Пауза">
+            <svg id="icon-play" viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
+              <polygon points="6 4 20 12 6 20 6 4"/>
+            </svg>
+            <svg id="icon-pause" viewBox="0 0 24 24" width="28" height="28" fill="currentColor" hidden>
+              <rect x="6" y="4" width="4" height="16" rx="1"/>
+              <rect x="14" y="4" width="4" height="16" rx="1"/>
+            </svg>
+          </button>
+
+          <button id="btn-next" class="ctrl-btn" title="Следующий трек">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor">
+              <polygon points="5 4 15 12 5 20 5 4"/>
+              <rect x="17" y="4" width="2.5" height="16" rx="1"/>
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <!-- Вкладка: Очередь -->
+      <section id="tab-queue" class="tab-panel">
+        <div class="section-head">
+          <h3>Общая очередь</h3>
+          <span id="queue-count" class="muted">0 треков</span>
+        </div>
+        <div id="queue-list" class="track-list"></div>
+      </section>
+
+      <!-- Вкладка: Поиск -->
+      <section id="tab-search" class="tab-panel">
+        <form id="search-form" class="search-bar">
+          <input id="search-input" type="search" placeholder="Исполнитель, трек или ссылка SoundCloud..." autocomplete="off" />
+          <button type="submit" class="btn-search">Найти</button>
+        </form>
+        <div id="search-results" class="track-list">
+          <div class="empty-state">Введите запрос, чтобы найти треки на SoundCloud</div>
+        </div>
+      </section>
+
+      <!-- Вкладка: Избранное -->
+      <section id="tab-favorites" class="tab-panel">
+        <div class="section-head">
+          <h3>Избранное</h3>
+          <span class="muted">Neon SQL</span>
+        </div>
+        <div id="favorites-list" class="track-list">
+          <div class="empty-state">Здесь появятся сохранённые треки</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Нижняя навигация -->
+    <nav class="bottom-nav">
+      <button class="nav-item active" data-tab="player">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"/>
+          <polygon points="10 8 16 12 10 16 10 8" fill="currentColor" stroke="none"/>
+        </svg>
+        <span>Плеер</span>
+      </button>
+      <button class="nav-item" data-tab="queue">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <line x1="8" y1="6" x2="21" y2="6"/>
+          <line x1="8" y1="12" x2="21" y2="12"/>
+          <line x1="8" y1="18" x2="21" y2="18"/>
+          <circle cx="4" cy="6" r="1" fill="currentColor"/>
+          <circle cx="4" cy="12" r="1" fill="currentColor"/>
+          <circle cx="4" cy="18" r="1" fill="currentColor"/>
+        </svg>
+        <span>Очередь</span>
+      </button>
+      <button class="nav-item" data-tab="search">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="11" cy="11" r="7"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <span>Поиск</span>
+      </button>
+      <button class="nav-item" data-tab="favorites">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+        </svg>
+        <span>Избранное</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+  <audio id="audio-el" preload="auto" playsinline></audio>
+
+  <script src="/static/js/player.js"></script>
+  <script src="/static/js/sync.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
